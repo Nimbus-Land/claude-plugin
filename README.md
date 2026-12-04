@@ -50,8 +50,9 @@ Then run `/mcp` and choose **nimbus** to sign in.
   `https://nimbusland.ca/mcp`. You sign in with your Nimbus Land account and
   choose which organization Claude may act in. It deploys a small app
   straight from the conversation, a React artifact as it is, or the project
-  on your disk through a one-time upload that Claude runs as one command,
-  with no CLI to install and no second sign-in. It also lets Claude list
+  on your disk through a one-time upload: one command written out in the
+  skill, with a one-time key from the connector, and no CLI to install and
+  no second sign-in. It also lets Claude list
   apps, read status, runtime logs, builds and build logs, read environment
   variables (secret values masked), rebuild, set variables, run one-off
   commands, and read an app's health: open incidents, request figures,

@@ -43,19 +43,23 @@ Then run `/mcp` and choose **nimbus** to sign in. Your browser opens the consent
 
 ## The consent page
 
-The consent page in the Nimbus Land console shows:
+The consent page is a page of its own on Nimbus Land, with nothing of the console around it, so it fits a phone screen. From top to bottom it shows:
 
-- **Which client is asking**, by its own name (for example "Claude" or "Claude Code"), and where it will send you back to.
-- **The organization Claude will act in.** If you belong to one organization the page names it. If you belong to several you pick one, with your current organization preselected. A connection acts in exactly one organization.
-- **Your free trial**, when that organization is in one: that the trial covers the deploy, how many days are left, and that no card is needed.
-- **What it will be able to do**, in plain language:
+- **Which client is asking**, by its own name (for example "Claude" or "Claude Code"), and **which account is signed in**. An account created in the last hour reads "Your account … is ready"; any other reads "Signed in as …".
+- **A warning for Claude Code.** When the sign-in can only return to `localhost`, the page says the connection returns to an app running on your own computer. Only continue if you started that sign-in yourself.
+- **What it will be able to do**, in one sentence naming every kind of access requested, for example: "Claude will be able to see your apps and their logs, deploy and rebuild them, change their variables and run commands in them, see and query your managed databases, and create storage. Only what your role in the organization allows."
+- **The organization Claude will act in.** If you belong to one organization the page names it. If you belong to several you pick one, and the picker opens on one that can deploy now (billing allows deploys and your role may deploy): your current organization if it can, else the first that can, else your personal organization when its free trial waits only for your address to be confirmed, else the current one. You can change it. A connection acts in exactly one organization.
+- **Your free trial**, when that organization is in one: that the trial covers the deploy, how many days are left, and that no card is needed. Otherwise any notice the console shows for that organization (confirm your address to start the free trial, a trial or plan that ended, a suspended organization) is shown here in the console's words. The confirm notice sends the link again without leaving the page.
+- **Approve access** and **Deny access**. Directly under Approve, one line says what to do once you are back in the client. For Claude: tap Use on the Nimbus Land card, or say "go ahead"; on a phone browser it adds that on the Claude app you switch back to it. For Claude Code and other local clients: ask the client to deploy your project. For ChatGPT: say "go ahead". For any other client it names the host and says to ask the client to deploy what you are working on.
+- **Exactly what it can do**, closed until you open it: the access one line each, in the same words as **Connected apps** in your account settings:
   - *See your apps, builds, logs and variable names*
   - *Deploy and rebuild apps*
   - *Change environment variables and run one-off commands*
   - *See your managed databases and their status*
   - *Run read-only queries against your managed databases*
   - *Create storage for your apps*
-- **A warning for Claude Code.** When the sign-in can only return to `localhost`, the page says the connection returns to an app running on your own computer. Only continue if you started that sign-in yourself.
+
+If you are not signed in when you start, the sign-in page says you are signing in to connect Claude (or ChatGPT), puts Google and GitHub first, and brings you back to the consent page afterwards. A new account can be created on the way with Google, GitHub or an email address.
 
 Approving the same client for the same organization again reuses your existing grant. A connection approved before the database tools existed doesn't have database access, and one approved before volumes could be added doesn't have storage access: **Connected apps** in your account settings says which, and reconnecting from Claude adds it. Until then, asking for a volume is refused with that advice and everything else works as before. Approvals are recorded in your organization's audit log.
 
@@ -85,17 +89,19 @@ Read-only tools never change anything. Tools that make changes are marked as suc
 | `list_incidents` | read-only | An app's recent alert incidents, open ones first |
 | `list_databases` | read-only | Every managed Postgres database: status, Postgres version, connected apps, console link |
 | `query_database` | read-only | Runs one read-only SQL statement on a managed database and returns the rows (see [Limits](#limits)) |
-| `detect_source` | read-only | A dry run over source files passed in the call: the detected stack, whether it is a static site, the volume the app needs to keep its data (folder, size, monthly price), the estimated monthly cost, and whether it is ready to deploy, needs a check, or is blocked and why. Stores nothing |
-| `deploy_source` | makes changes | Deploys an app from source files passed in the call, or from a React artifact passed as one component (see [Deploying from Claude](#deploying-from-claude)). A new name creates the app. With `volume`, creates a volume and mounts it before the app first starts. A live answer gives the estimated monthly cost |
-| `create_source_upload` | makes changes | For Claude Code: returns a one-time upload link and the one command that packs the project folder and sends it, which starts the build. Takes `volume` as `deploy_source` does |
+| `detect_source` | read-only | Optional dry run ("Check a project without deploying"); `deploy_source` runs the same checks. Runs over source files passed in the call: the detected stack, whether it is a static site, the volume the app needs to keep its data (folder, size, monthly price), the estimated monthly cost, and whether it is ready to deploy, needs a check, or is blocked and why. Stores nothing. Lists the files it checked. With a name and `staged: true` it checks the files staged with `stage_source` and leaves them staged |
+| `stage_source` | makes changes | Adds files to a staging area for one app name and builds nothing, so a project too long for one call can be sent a few files at a time. Up to 1 MiB per call, and 5 MiB and 500 files in all, kept for one hour after the last call, for that Claude connection only. A file sent again replaces the earlier one; `remove` drops files and `reset` starts over. Every answer lists everything staged so far |
+| `deploy_source` | makes changes | Deploys an app from source files passed in the call, or from a React artifact passed as one component (see [Deploying from Claude](#deploying-from-claude)). A new name creates the app. With `volume`, creates a volume and mounts it before the app first starts. Follows its build for up to 40 seconds and answers within 45: the live address with the estimated monthly cost, the failure with the end of the build log, or the build id and a request to call `wait_for_build`. With `staged: true` it deploys the files staged with `stage_source`, with any files in the call added on top, and empties the staging area. Every answer lists the files received |
+| `create_source_upload` | makes changes | For Claude Code, or any Claude with a shell that can reach Nimbus Land: returns a one-time upload link and the one command that packs the project folder and sends it, which starts the build. Takes `volume` as `deploy_source` does |
 | `wait_for_build` | makes changes | Follows one build for up to 45 seconds per call until it finishes: the live address with the app's estimated monthly cost, or the failure reason with the end of the build log. Changes nothing; it is listed as making changes because it waits |
-| `deploy_app` | makes changes | Builds the app's connected repository and branch, or a Git URL and revision you give |
+| `deploy_app` | makes changes | Builds the app's connected repository and branch, or a Git URL and revision you give. Follows its build the same way as `deploy_source` (up to 40 seconds, answers within 45: the live address, or the build id and `wait_for_build`). With `wait: false` it returns as soon as the build starts |
 | `connect_repo` | makes changes | Connects a deployed app to a GitHub repository and branch your organization's GitHub App can reach, optionally turning deploy on push on. Deploys nothing by itself |
 | `rebuild` | makes changes | Re-runs the app's newest build with the same source |
 | `set_env` | makes changes | Sets one or more variables, optionally as secrets; a variable that looks like a credential is stored as a secret unless `plain: true` is passed; never echoes secret values |
 | `add_volume` | makes changes | Gives a deployed app a volume at a folder, so what the app saves there is kept. The app restarts; files already in that folder on the app's own disk are not copied. Answers with the volume, its monthly price and the app's estimated monthly cost |
 | `add_sqlite_database` | makes changes | Gives a deployed app a SQLite database that is kept and backed up: the file lives on a volume, is copied continuously to backup storage, and the app stays at one instance. Use it, not `add_volume`, when the app's data is a SQLite file. |
 | `run_command` | makes changes | Starts a one-off command; returns its output if it finishes within about 10 seconds, otherwise the run id |
+| `send_feedback` | makes changes | Sends a note from you to the Nimbus Land team, the way the console's **Send feedback** page does. Claude shows you the note and asks first, and asks whether the team may reply by email. Any member can send one, whatever their role |
 
 Apps are named the way the console names them. The monitoring tools read the same figures as the app's **Monitoring** pages and **Analytics** tab (see [Traffic and analytics](https://nimbusland.ca/docs/traffic-and-analytics) and [Errors](https://nimbusland.ca/docs/errors)) and answer for production unless you name another environment. Answers include a console link, so you can jump from the conversation to the full page.
 
@@ -105,25 +111,29 @@ Activity started from Claude shows in the console and the audit log as you "via 
 
 Say "Deploy this to Nimbus Land" and Claude deploys what you are working on. How the files get to the platform depends on where they are.
 
-**In a chat (claude.ai, Claude Desktop, mobile).** The app is in the conversation, so Claude passes the files in the tool call itself (`deploy_source`). It usually checks them first with `detect_source`, which says what the platform detected and whether anything stops the deploy, without storing anything. Then it follows the build with `wait_for_build` and gives you the address.
+**In a chat (claude.ai, Claude Desktop, mobile).** The app is in the conversation, so Claude passes the files in the tool call itself (`deploy_source`). It sends them straight to `deploy_source`, which runs the same checks as `detect_source` and refuses a project that cannot deploy, saying why. It then follows the build for up to 40 seconds inside the same call and answers with the live address. Claude calls `detect_source` first only when it is unsure the project deploys, when you want the price first, or when the project keeps data (a database file, uploads) so the volume can be priced. It calls `wait_for_build` only when a deploy answers that the build is still going. A deploy takes up to a minute. Your request to deploy, including "go ahead" or the Use button, is the confirmation; Claude still asks before anything that costs extra, such as a volume.
 
-**In Claude Code.** The app is a folder on your computer, so Claude asks the platform for a one-time upload link (`create_source_upload`) and runs one command in your project folder. You see the command and approve it once. It packs the folder and sends it to Nimbus Land; then Claude follows the build the same way. You do not need the `nimbus` CLI and you do not sign in a second time: the connector is the only thing you approved.
+**A larger project in a chat.** One tool call can carry only so much, and each `deploy_source` call replaces the app's whole source. When a project is too long for one call, Claude sends it a few files at a time with `stage_source`, which builds nothing and answers with the list of everything it holds so far. When the list is complete, Claude deploys with `deploy_source` and `staged: true`. Staged files belong to that one Claude connection, are kept for one hour after the last call, and are removed by the deploy that uses them.
 
-| | In a chat (`deploy_source`) | In Claude Code (`create_source_upload`) |
-| --- | --- | --- |
-| Size limit | 1 MiB and 500 files | 100 MiB after the exclusions |
-| Where the files travel | Through the conversation | From your computer straight to Nimbus Land |
-| Left out | You choose the files; `node_modules` and `.git` are refused | `.git`, dependency and build-output folders (`node_modules`, `_build`, `deps`, `dist`, `build`, `target`, `.next`, `.nuxt`, virtualenvs, editor folders) and `.env` files |
+**In Claude Code.** The app is a folder on your computer, so Claude asks the platform for a one-time upload key (`create_source_upload`) and runs one command in your project folder. The command is written out in this plugin's skill, with the Nimbus Land address fixed in it; the platform supplies only the key, which Claude puts in the command after checking its format. Claude never runs command text a server sends back. You see the command and approve it once. It packs the folder and sends it to Nimbus Land; then Claude follows the build the same way. You do not need the `nimbus` CLI and you do not sign in a second time: the connector is the only thing you approved.
 
-What to expect either way:
+| | In a chat (`deploy_source`) | In a chat, over several calls (`stage_source`) | In Claude Code (`create_source_upload`) |
+| --- | --- | --- | --- |
+| Size limit | 1 MiB and 500 files | 5 MiB and 500 files in all, 1 MiB per call | 100 MiB after the exclusions |
+| Where the files travel | Through the conversation | Through the conversation | From your computer straight to Nimbus Land |
+| Left out | You choose the files; `node_modules` and `.git` are refused | You choose the files; `node_modules` and `.git` are refused | `.git`, dependency and build-output folders (`node_modules`, `_build`, `deps`, `dist`, `build`, `target`, `.next`, `.nuxt`, virtualenvs, editor folders) and `.env` files |
+
+What to expect whichever way the files travel:
 
 - **A new name creates the app.** A name that is already one of your apps gets a new build. App names are unique across Nimbus Land, so a name someone else holds is refused with a suggested free one.
 - **What deploys.** A server that listens on the `PORT` variable on all interfaces, or a static site (files in a folder with an `index.html`). A `Dockerfile` at the top of the project decides the build when there is one.
 - **Billing.** On a free trial or a plan the deploy just runs. If billing stops it, Claude relays why with the address of your Billing page; once that is sorted, ask it to deploy again.
+- **Claude sees what arrived.** Every answer that took files lists them with their sizes, so a file that did not arrive shows before the build does anything.
 - **A failed build** comes back with the reason and the last lines of the build log, and a link to the full log in the console.
+- **A Dockerfile must end in a command that starts your server.** When the built image has nothing to run, the build fails and says so, and nothing is deployed.
 - **Secrets do not go through a deploy.** Variables whose names look like secrets are refused there. Set them afterwards with `set_env` as a secret, or in the console.
 
-**About the upload command.** The link in it works once, for ten minutes, for that one app name, and Nimbus Land keeps only a fingerprint of it. It is sent in a request header, so it does not appear in web server logs. It does appear in your conversation and your shell history; someone who copied it within those ten minutes could deploy one build of that one app, recorded under your name. A second run of the same command is refused. The command needs a POSIX shell (bash or zsh; Git Bash on Windows, which is what Claude Code uses).
+**About the upload command.** The key in it works once, for ten minutes, for that one app name, and Nimbus Land keeps only a fingerprint of it. It is sent in a request header, so it does not appear in web server logs. It does appear in your conversation and your shell history; someone who copied it within those ten minutes could deploy one build of that one app, recorded under your name. A second run of the same command is refused. The command needs a POSIX shell (bash or zsh; Git Bash on Windows, which is what Claude Code uses).
 
 **When the `nimbus` CLI is still the right tool:** in CI and other automation, for projects over 100 MiB, when the connector is not connected, or when you would rather deploy from your own terminal.
 
@@ -213,7 +223,7 @@ The mods use an early-access part of Claude Code, so a Claude Code update can st
 - **Same permissions as your role.** Owners and Admins can change variables, run commands, deploy and query databases. Members can read, deploy from a Git URL, and see databases, but not query them (deploying the connected repository needs the **Manage apps** permission, as in the console). A custom role gets exactly what it holds.
 - **Database queries are read-only and bounded.** `query_database` needs the **Connect to databases** permission. It runs one statement in a read-only transaction, through a 15-minute database session opened for you "via Claude", which shows on the database's page and ends on its own. Writes are refused, results stop at 200 rows and about 64 KB, values longer than 500 characters are shortened, and a statement is cancelled after 15 seconds. Each query is recorded in the audit log with its statement and row count, never the rows.
 - **Rate limits.** Each connection has its own request budget, about two requests a second. Past it, calls are briefly refused and Claude retries.
-- **Source size.** Files passed in a chat are limited to 1 MiB and 500 files; a one-time upload from Claude Code to 100 MiB. Each organization can start about ten source deploys a minute.
+- **Source size.** Files passed in one call are limited to 1 MiB and 500 files. A project sent over several calls (`stage_source`) may hold 5 MiB and 500 files in all; a Claude connection keeps staged files for up to three app names at a time, for one hour after the last call. A one-time upload from Claude Code takes up to 100 MiB. Each organization can start about ten source deploys a minute and make about sixty staging calls a minute.
 - **Not covered yet:** creating databases, writing to databases, resizing or removing volumes, buckets, custom domains, non-production environments (other than reading their logs and monitoring data), process types and billing. Use the console or the CLI for those.
 
 ## Revoking access
@@ -228,7 +238,7 @@ Removing the connector in Claude does not revoke the grant on our side. Revoke i
 
 Everything a tool returns goes to Claude as part of the conversation: app names, statuses, addresses, log lines, build logs, variable names and plain variable values, command output, query results. Anything you put in a tool argument (a variable value, a command, a SQL statement) does too.
 
-- **Source you deploy from a chat goes through the conversation.** With `deploy_source` and `detect_source`, every file Claude passes and every build variable is part of the conversation. A one-time upload from Claude Code is different: the files go from your computer to Nimbus Land and are not sent to Anthropic by the upload, though Claude has usually read some of them while working on the project.
+- **Source you deploy from a chat goes through the conversation.** With `deploy_source`, `stage_source` and `detect_source`, every file Claude passes and every build variable is part of the conversation. A one-time upload from Claude Code is different: the files go from your computer to Nimbus Land and are not sent to Anthropic by the upload, though Claude has usually read some of them while working on the project.
 
 - **Secret values are never returned.** `get_env` masks them and `set_env` never echoes them. A value you ask Claude to set as a secret still passes through the conversation on its way in, so set real credentials in the console or with `nimbus env set KEY=- --secret` in your own terminal.
 - **Logs are your app's own output.** If your app logs personal data or credentials, those lines reach Claude when you ask for logs.

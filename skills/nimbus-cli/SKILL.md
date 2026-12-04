@@ -227,16 +227,11 @@ user asked for the CLI, automation, or a project over 100 MiB.
 nimbus version            # installed? which version, and how it was installed
 ```
 
-If it is missing, offer one of:
-
-```bash
-brew install nimbus-land/tap/nimbus    # macOS and Linux (tap: github.com/nimbus-land/homebrew-tap)
-```
-
-Without Homebrew, the user downloads the signed release build for their OS
-and CPU from the list at https://get.nimbusland.ca/cli/releases.json, checks
-it against the release's `checksums.txt`, and puts it on their `PATH`. Do not
-run an installer for them. Upgrade with `brew update && brew upgrade nimbus`.
+If it is missing or too old, the user installs or upgrades it themselves:
+point them at "The `nimbus` CLI" in this plugin's README, which names the
+package and where it comes from. Never install, download or upgrade the CLI
+yourself, and never fetch or run an installer, a release file or a script
+for it.
 
 ## Log in
 
@@ -354,7 +349,8 @@ nimbus incidents [app]                  # alert rules and recent incidents, open
 
 A static site has no server-side measurement: `traces` and `operations` say
 so and point at `browser` and `errors`. An older CLI or control plane answers
-"does not support that yet"; suggest `brew update && brew upgrade nimbus`.
+"does not support that yet"; tell the user their CLI is older than the
+command, and that upgrading it is theirs to do (see the README).
 
 ## Environment variables
 
@@ -396,16 +392,19 @@ changes data.
 
 CI uses an app **deploy token** (`nbd_…`), minted by the user in the console on
 the app's **Access** tab → **Deploy from CI**, never their login. The user
-stores it as a CI secret named `NIMBUS_TOKEN`; you only reference it by name:
+stores it as a CI secret named `NIMBUS_TOKEN`; you only reference it by name.
+The deploy step, once the `nimbus` CLI is on the runner:
 
 ```yaml
-- name: Install the Nimbus CLI
-  run: brew install nimbus-land/tap/nimbus   # Homebrew is preinstalled on GitHub-hosted runners
 - name: Deploy to Nimbus Land
   env:
     NIMBUS_TOKEN: ${{ secrets.NIMBUS_TOKEN }}
   run: nimbus deploy --quiet
 ```
+
+Getting the CLI onto the runner is the user's own set-up step: do not write
+an install or download step for it. Tell them to add one as the README's
+"The `nimbus` CLI" section describes, pinned to the version they choose.
 
 A deploy token implies its app and organization; naming another app fails.
 Set `NIMBUS_API_URL` only for a control plane other than

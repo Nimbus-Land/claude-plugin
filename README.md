@@ -64,20 +64,20 @@ Then run `/mcp` and choose **nimbus** to sign in.
   covers what a deployable app looks like, and never printing or storing
   your credentials.
 
-## Mods for Claude Code
+## The `nimbus` CLI (optional, installed by you)
 
-A second plugin, [`nimbus-land-mods`](https://github.com/nimbus-land/claude-mods),
-adds a card under each deploy call, a follow of a started build and `/nimbus`,
-a pane listing your apps. It is separate because the Claude plugin directory
-does not yet accept mods from us; install it from its own repository:
+This plugin installs nothing and runs nothing it downloads: Claude deploys
+through the connector. The `nimbus` command-line tool is a separate tool for
+CI or for a project over 100 MiB. If you want it, install it yourself, once.
+The package is the `nimbus` formula from Nimbus Land's Homebrew tap
+`nimbus-land/tap`, whose source is
+[github.com/nimbus-land/homebrew-tap](https://github.com/nimbus-land/homebrew-tap):
 
-```bash
-claude plugin marketplace add nimbus-land/claude-mods
-claude plugin install nimbus-land-mods@nimbus-land-mods
+```sh
+brew install nimbus-land/tap/nimbus
 ```
 
-It uses the connector you are already signed in to, from this plugin or from
-the Claude directory.
+Claude never installs, downloads or upgrades it for you.
 
 ## What the consent screen asks
 

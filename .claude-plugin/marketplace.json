@@ -10,7 +10,7 @@
       "name": "nimbus-land",
       "source": "./",
       "description": "Say \"Deploy this to Nimbus Land\" and Claude puts your artifact, page or project online, then checks, debugs and configures it: the Nimbus Land connector plus a skill that tells Claude how to use it.",
-      "version": "0.4.5"
+      "version": "0.4.6"
     }
   ]
 }

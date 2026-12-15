@@ -131,9 +131,12 @@ state. Nothing is kept after the session ends.
 
 ## Mods: settings
 
-- **Mods** (`mods`, on by default): turn it off in `/config` to keep the
-  connector and the skill without the card, the follow and `/nimbus`. With it
-  off the module registers nothing and calls nothing.
+Change them in Claude Code with `/plugin configure nimbus-land@nimbus-land`
+(the id is the one `/plugin` lists for this plugin), then restart Claude Code.
+
+- **Mods** (`mods`, on by default): turn it off to keep the connector and the
+  skill without the card, the follow and `/nimbus`. With it off the module
+  registers nothing and calls nothing.
 - **Connector name** (`connector`): only for a control plane other than
   nimbusland.ca, the name `/mcp` lists its connector under. Leave empty
   otherwise.

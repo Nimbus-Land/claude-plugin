@@ -204,7 +204,7 @@ They use the Nimbus Land connector the session is signed in to, whether that is 
 
 What the mods do by themselves: they call two read-only connector tools, `wait_for_build` and `list_apps`, as you, through the connector you signed in to. Following a build stops after ten minutes. They make no other network request, read no files, start no programs and keep nothing after the session ends. Anything that changes an app is still done only by Claude, with your approval.
 
-To turn the mods off and keep the connector and the skill, run `/config` in Claude Code and turn off the plugin's **Mods** setting.
+To turn the mods off and keep the connector and the skill, run `/plugin configure` in Claude Code followed by the plugin's id as `/plugin` lists it (`nimbus-land@nimbus-land` when it was installed with the commands above), set **Mods** to off, and restart Claude Code.
 
 The mods use an early-access part of Claude Code, so a Claude Code update can stop them from loading. The connector and the skill keep working when that happens.
 

@@ -69,6 +69,18 @@ Then run `/mcp` and choose **nimbus** to sign in.
   your apps. They appear in Claude Code (terminal, desktop Code tab, VS Code,
   mobile), not in a claude.ai chat. [What they do, exactly](#what-the-mods-do-exactly)
   is below, and one setting turns them off.
+- **The `build-doctor` subagent** (`agents/build-doctor.md`), in Claude Code
+  and Cowork: when a build or deploy fails, Claude hands it the build, and it
+  returns what failed, the log lines that show it and one proposed change,
+  so a long build log stays out of your conversation. It can only read, and
+  only through the connector: builds and build logs, the app's status, logs,
+  health and error groups, and variable names (secret values masked). It
+  cannot deploy, rebuild, change a variable, run a command or touch your
+  files; Claude does those, with your approval.
+
+The `evals/` folder is for maintainers: evaluation cases run with `claude
+plugin eval` before a release, with canned connector answers. Nothing in it
+is loaded into your sessions.
 
 ## The `nimbus` CLI (optional, installed by you)
 

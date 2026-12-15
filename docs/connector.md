@@ -192,6 +192,16 @@ An app Claude deployed from files or an artifact has no repository. Once you hav
 - **A React artifact needs the whole project in the repository.** Nimbus Land built a project around the component; a repository holding only the component will not build the same site. Ask Claude to "turn this into a full Vite project" and commit that.
 - **The repository must be one your organization's GitHub App can reach.** If it isn't, Claude lists the ones that are; an organization admin adds more from **Manage repository access** on the same tab.
 
+## The deploy card in a chat
+
+In claude.ai on the web, the Claude desktop app and the Claude apps for iOS and Android, a deploy shows a card under the call: the app's name, then Building, Live or Failed, how long it took, the app's address once it is live, and a link to the build. A failed build shows the reason and the last lines of the build log. A client that draws no cards shows the same answer as text, as before.
+
+When the build is still running as the call returns, the card keeps itself current. It reads the build's status every five seconds while it is on screen, for up to ten minutes, and changes to Live or Failed without another message. A newer deploy of the same app makes an older card stop.
+
+Opening a link from the card may ask you to confirm the address first; the address is also shown as text you can copy.
+
+What the card does by itself: it calls one read-only connector tool, `build_status`, as you, through the connection you approved. Claude is not offered that tool. The card loads nothing from any other site, holds no credential, changes nothing and sends nothing to the conversation. Its status reads are not kept in the record of the connector's calls.
+
 ## Mods in Claude Code
 
 In Claude Code, the `nimbus-land` plugin also changes what a deploy looks like while it happens. Claude Code calls these changes mods. They are part of the plugin since 0.5.0, with nothing more to install, and appear wherever Claude Code runs with the plugin: the terminal, the desktop app's Code tab, the VS Code extension, and the mobile app attached to such a session. A claude.ai chat that only has the connector does not get them.
@@ -306,9 +316,13 @@ grant, so the user must approve again. Access tokens work only on `/mcp`.
 **The MCP endpoint.** Streamable HTTP, stateless: no session id is issued or
 required. `POST /mcp` takes one JSON-RPC 2.0 request or a batch and answers
 one JSON response; `GET /mcp` answers `405` (no server-to-client stream).
-Supported methods: `initialize` (protocol version `2025-06-18`; `2025-11-25`
-also accepted), `notifications/initialized`, `ping`, `tools/list` and
-`tools/call`. Every tool carries a `title`, `description`, `inputSchema` and
+Three protocol revisions are served from the one address. A client that
+sends `initialize` gets `2025-06-18` or `2025-11-25`, with
+`notifications/initialized`, `ping`, `tools/list` and `tools/call`. A client
+on `2026-07-28` sends no handshake: it may call `server/discover`, and every
+request names the revision and the client in its `_meta`; there a body is one
+request, not a batch, and a protocol error has an HTTP status. Both also
+answer `resources/list` and `resources/read` for the deploy card. Every tool carries a `title`, `description`, `inputSchema` and
 either `readOnlyHint` or `destructiveHint`. A tool that cannot do what was
 asked (not found, insufficient role, suspended app, queue full) answers a
 normal result with `isError: true` and the console's wording, never a

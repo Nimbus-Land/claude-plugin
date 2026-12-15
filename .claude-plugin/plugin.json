@@ -1,7 +1,7 @@
 {
   "name": "nimbus-land",
-  "description": "Say \"Deploy this to Nimbus Land\" and Claude puts your artifact, page or project online, then checks, debugs and configures it: the Nimbus Land connector plus a skill that tells Claude how to use it.",
-  "version": "0.4.6",
+  "description": "Say \"Deploy this to Nimbus Land\" and Claude puts your artifact, page or project online, then checks, debugs and configures it: the Nimbus Land connector, a skill that tells Claude how to use it, and in Claude Code a card that shows each deploy as it happens.",
+  "version": "0.5.0",
   "author": {
     "name": "Nimbus Land",
     "email": "support@nimbusland.ca"
@@ -17,6 +17,22 @@
     "paas",
     "canada",
     "mcp",
-    "cli"
-  ]
+    "cli",
+    "mods"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "mods": {
+      "type": "boolean",
+      "title": "Mods",
+      "description": "Show the deploy card, follow a started build and offer /nimbus in Claude Code. Turn off to keep only the connector and the skill.",
+      "default": true
+    },
+    "connector": {
+      "type": "string",
+      "title": "Connector name",
+      "description": "Only for a control plane other than nimbusland.ca: the name /mcp lists its connector under. Leave empty otherwise.",
+      "default": ""
+    }
+  }
 }

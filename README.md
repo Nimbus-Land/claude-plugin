@@ -63,6 +63,12 @@ Then run `/mcp` and choose **nimbus** to sign in.
   instead (CI, a project over 100 MiB, or when you ask for it). It also
   covers what a deployable app looks like, and never printing or storing
   your credentials.
+- **Mods for Claude Code** (`hooks/register.tsx`): a card under each deploy
+  that shows the app as Building, Live or Failed with its address, a follow
+  that tells you when a started build finishes, and `/nimbus`, a pane listing
+  your apps. They appear in Claude Code (terminal, desktop Code tab, VS Code,
+  mobile), not in a claude.ai chat. [What they do, exactly](#what-the-mods-do-exactly)
+  is below, and one setting turns them off.
 
 ## The `nimbus` CLI (optional, installed by you)
 
@@ -78,6 +84,63 @@ brew install nimbus-land/tap/nimbus
 ```
 
 Claude never installs, downloads or upgrades it for you.
+
+## What the mods do, exactly
+
+The mods are one hooks module, `hooks/register.tsx`, the only code in this
+plugin. It has no network, file, process or stored-value access of its own: everything goes through the Nimbus
+Land connector you signed in to, as you.
+
+**What each hook does**
+
+- `tool.call`, only for the connector tools `deploy_source`, `deploy_app`,
+  `rebuild` and `wait_for_build`: lets the call run unchanged, then reads its
+  result (build id, app name, status, address, console link, failure reason
+  and log tail) to draw the card. It never changes the call or its result and
+  never blocks it.
+- `ui.render` for a tool call's row and for a folded group of calls: draws
+  the card under the row.
+- `session.start`: registers the `/nimbus` command and resumes following
+  builds this session started.
+- `command.run` for `/nimbus`, and `ui.render` for its pane: open and draw the
+  apps pane.
+
+**Which tools the mods call by themselves, and when**
+
+- `wait_for_build`, with the id of a build that a deploy call in this session
+  started and that had not finished when the call returned. Repeated until
+  the build finishes, for at most ten minutes.
+- `list_apps`, with no arguments: when you run `/nimbus`, after a deploy call
+  settles while the pane is open, and once a minute while the pane is open.
+
+Both are read-only tools of the Nimbus Land connector. The mods call no other
+tool, and never one that changes an app: deploying, rebuilding, setting
+variables and running commands are done only by Claude, with your approval.
+
+**What is sent, and where**
+
+Only those two calls, to the Nimbus Land connector (`https://nimbusland.ca/mcp`,
+or the control plane named by the `connector` option). They carry a build id
+or nothing. The mods send nothing from your conversation, your files or your
+machine, anywhere.
+
+**What is kept**
+
+The builds seen, the list of apps and the connector's name, in the session's
+state. Nothing is kept after the session ends.
+
+## Mods: settings
+
+- **Mods** (`mods`, on by default): turn it off in `/config` to keep the
+  connector and the skill without the card, the follow and `/nimbus`. With it
+  off the module registers nothing and calls nothing.
+- **Connector name** (`connector`): only for a control plane other than
+  nimbusland.ca, the name `/mcp` lists its connector under. Leave empty
+  otherwise.
+
+The mods were built against Claude Code 2.1.323. They use an early-access
+part of Claude Code, so a Claude Code update can stop them from loading; the
+connector and the skill keep working when it does.
 
 ## What the consent screen asks
 

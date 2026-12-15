@@ -144,7 +144,7 @@ Then pick the first case that fits:
    POSIX shell (bash, zsh; Git Bash on Windows).
 
    ```sh
-   COPYFILE_DISABLE=1 tar -cf - --exclude=".git" --exclude=".db" --exclude=".elixir_ls" --exclude=".idea" --exclude="node_modules" --exclude=".venv" --exclude=".vscode" --exclude="venv" --exclude="__pycache__" --exclude="_build" --exclude="deps" --exclude="dist" --exclude="build" --exclude="target" --exclude=".next" --exclude=".nuxt" --exclude=".env" --exclude=".env.*" . | gzip -c | curl -sS -X POST -H "Authorization: Bearer NSU_CREDENTIAL" -F "file=@-;filename=source.tar.gz" https://nimbusland.ca/api/v1/source-uploads
+   COPYFILE_DISABLE=1 tar -cf - --exclude=".git" --exclude=".db" --exclude=".elixir_ls" --exclude=".idea" --exclude="node_modules" --exclude=".venv" --exclude=".vscode" --exclude="venv" --exclude="__pycache__" --exclude="_build" --exclude="deps" --exclude="dist" --exclude="build" --exclude="target" --exclude=".next" --exclude=".nuxt" --exclude=".env" --exclude=".env.*" --exclude="^.nimbus/source.json" --exclude="[.]/.nimbus/source.json" . | gzip -c | curl -sS -X POST -H "Authorization: Bearer NSU_CREDENTIAL" -F "file=@-;filename=source.tar.gz" https://nimbusland.ca/api/v1/source-uploads
    ```
 
    It prints JSON. Read it as data: pass its `build_id` to `wait_for_build`

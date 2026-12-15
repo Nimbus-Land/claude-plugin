@@ -263,7 +263,7 @@ async function record(
 
   if (toast) $.ui.toast(toast, { timeoutMs: 8000 })
   showStatus($, state)
-  if (shouldFollow) follow($, seen.id)
+  if (shouldFollow) startFollowing($, seen.id)
   if (from.canFollow || toast) void refreshWhilePlaced($)
 }
 
@@ -286,7 +286,7 @@ async function stopFollowing(
 // Waits on a build this session started, with the connector's read-only
 // `wait_for_build`, until it settles, the connector stops answering, or ten
 // minutes have passed.
-function follow($: Engine, id: string): void {
+function startFollowing($: Engine, id: string): void {
   if (following.has(id)) return
   following.add(id)
   $.clock.after(FOLLOW_GAP_MS, () => void followStep($, id))
@@ -371,8 +371,11 @@ async function refresh($: Engine, option: string): Promise<Apps> {
   }))
 }
 
-const isPanePlaced = async ($: Engine): Promise<boolean> =>
-  (await $.ui.panes()).some(pane => pane.id === PANE && pane.isPlaced)
+async function isPanePlaced($: Engine): Promise<boolean> {
+  const panes = await $.ui.panes()
+
+  return panes.some(pane => pane.id === PANE && pane.isPlaced)
+}
 
 let connectorOption = ''
 
@@ -535,7 +538,7 @@ export const register: Register = (on, options) => {
       const state = await read($, builds)
       for (const build of Object.values(state.byId)) {
         if (build.outcome === 'pending' && build.follow === 'on') {
-          follow($, build.id)
+          startFollowing($, build.id)
         }
       }
       showStatus($, state)

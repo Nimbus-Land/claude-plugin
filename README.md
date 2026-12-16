@@ -65,8 +65,13 @@ Then run `/mcp` and choose **nimbus** to sign in.
   your credentials.
 - **Mods for Claude Code** (`hooks/register.tsx`): a card under each deploy
   that shows the app as Building, Live or Failed with its address, a follow
-  that tells you when a started build finishes, and `/nimbus`, a pane listing
-  your apps. They appear in Claude Code (terminal, desktop Code tab, VS Code,
+  that calls the connector by itself while a started build runs, keeps the
+  card and a status line entry current and raises a notice when the build
+  ends (for a long deploy Claude Code brings Claude the result, and the
+  notice is left out), and `/nimbus`, a command that opens a pane listing
+  your apps and refreshes it by itself. To do that the module is handed the
+  deploy calls Claude makes, with their arguments and results, and each
+  folded group of tool calls it draws under. They appear in Claude Code (terminal, desktop Code tab, VS Code,
   mobile), not in a claude.ai chat. [What they do, exactly](#what-the-mods-do-exactly)
   is below, and one setting turns them off.
 - **The `build-doctor` subagent** (`agents/build-doctor.md`), in Claude Code
@@ -99,47 +104,125 @@ Claude never installs, downloads or upgrades it for you.
 
 ## What the mods do, exactly
 
-The mods are one hooks module, `hooks/register.tsx`, the only code in this
-plugin. It has no network, file, process or stored-value access of its own: everything goes through the Nimbus
-Land connector you signed in to, as you.
+The mods are one hooks module, `hooks/register.tsx`. It is the only code in
+this plugin that runs in your sessions (`hooks/register.test.tsx` is its
+tests, run by maintainers and never loaded). This section lists everything
+the module is handed, everything it does by itself and everything it sends.
+
+**In short**
+
+- It is handed the deploy calls Claude makes to the connector, with their
+  arguments (for `deploy_source`, these hold the files being deployed) and
+  their results, and every folded group of tool calls in the session, with
+  each call's name, arguments and output.
+- It calls two read-only connector tools by itself, without Claude asking
+  and without asking you, using the connector's sign-in: yours.
+- It draws under tool calls, sets a status line entry, raises a notice,
+  registers the `/nimbus` command, opens a pane and runs timers.
+- It keeps values in the session's state.
+- It never changes, refuses, approves or repeats a tool call, never changes
+  a result, and never reads or changes a prompt or the system prompt. It
+  has no network, file or process access, and stores nothing across
+  sessions. What it sends goes only through the two connector calls below.
 
 **What each hook does**
 
-- `tool.call`, only for the connector tools `deploy_source`, `deploy_app`,
-  `rebuild` and `wait_for_build`: lets the call run unchanged, then reads its
-  result (build id, app name, status, address, console link, failure reason
-  and log tail) to draw the card. It never changes the call or its result and
-  never blocks it.
-- `ui.render` for a tool call's row and for a folded group of calls: draws
-  the card under the row.
-- `session.start`: registers the `/nimbus` command and resumes following
-  builds this session started.
-- `command.run` for `/nimbus`, and `ui.render` for its pane: open and draw the
-  apps pane.
+- `tool.call`, for a tool of any MCP server in the session whose name is
+  `deploy_source`, `deploy_app`, `rebuild` or `wait_for_build`. The match is
+  on the tool's name, so the server may go by any name. The hook is handed
+  the whole call: the tool's name, the call's id and its arguments. It uses
+  the name and the id and does not read the arguments. It lets the call run
+  unchanged, then is handed the whole result and reads it: it parses the
+  result as JSON and takes the build id, app name, status, outcome, address,
+  console links, failure reason, the last 12 log lines and the times. A
+  result that is not a build with those fields is dropped, with one
+  exception: when the result is Claude Code's sentence that the deploy
+  "started server-side task", the hook takes the build id from the task id
+  in that sentence. It then records the build, notes which server answered,
+  and may start the follow below. It always returns the result as it was.
+- `ui.render` for the row of such a tool call. It is handed the row's
+  properties: the tool's name, the call's id, its arguments, whether it is
+  running, failed or interrupted, and its output. From the arguments it
+  reads `name`, `app` and `id`; it reads the output as the result above when
+  the session holds no record of the build. It draws the card under the row.
+- `ui.render` for every folded group of tool calls in the session, whatever
+  the tools are. It is handed each call in the group with the same
+  properties. It reads the name of each, reads the calls that have one of
+  the four names as above, and does not read the arguments or output of any
+  other call. A group with no such call is returned untouched; otherwise
+  the cards are drawn under the group's line.
+- `session.start`: registers the `/nimbus` command, starts following again
+  the builds this session was following, sets the status line entry, and
+  restarts the pane's timer if the pane is open.
+- `command.run` for `/nimbus`: opens the pane, calls `list_apps`, and
+  answers the command with one line, or with the list of apps as text where
+  no pane can be shown.
+- `ui.render` for the pane: draws the apps from the session's state. It is
+  handed the pane's size.
+
+The module also reads its two settings, `mods` and `connector` (see below).
+
+**What the mods show**
+
+- The card: the app's name, Building, Live or Failed, the time taken, the
+  address, a failed build's reason and the end of its log, and a link to
+  the build in the console.
+- A status line entry, "building my-app", while a build is followed.
+- A notice (a toast) when a followed build ends: "my-app is live at
+  https://…" or "the build of my-app failed". None is raised for a deploy
+  Claude Code follows as a background task, which Claude reports itself.
+- The pane: your apps with status, address and open incidents, the
+  organization's name, and the first line of the connector's answer when it
+  refuses.
 
 **Which tools the mods call by themselves, and when**
 
-- `wait_for_build`, with the id of a build that a deploy call in this session
-  started and that had not finished when the call returned. Repeated until
-  the build finishes, for at most ten minutes.
-- `list_apps`, with no arguments: when you run `/nimbus`, after a deploy call
-  settles while the pane is open, and once a minute while the pane is open.
+Without Claude asking, and with no approval prompt:
 
-Both are read-only tools of the Nimbus Land connector. The mods call no other
-tool, and never one that changes an app: deploying, rebuilding, setting
-variables and running commands are done only by Claude, with your approval.
+- `wait_for_build`, with the id of a build that a deploy call in this
+  session started and that had not finished when the call returned: once,
+  with `timeout_seconds: 0`, when the deploy was answered with a background
+  task, then every 5 seconds or more, each call waiting on the connector,
+  until the build ends, the connector stops answering, or ten minutes have
+  passed. Also after a reload, for builds still being followed.
+- `list_apps`, with no arguments: when you run `/nimbus`, after a deploy
+  call settles while the pane is open, and once a minute while the pane is
+  open.
+
+Both are read-only tools. The module names them in its code and calls no
+other tool, and never one that changes an app: deploying, rebuilding,
+setting variables and running commands are done only by Claude, with your
+approval.
 
 **What is sent, and where**
 
-Only those two calls, to the Nimbus Land connector (`https://nimbusland.ca/mcp`,
-or the control plane named by the `connector` option). They carry a build id
-or nothing. The mods send nothing from your conversation, your files or your
-machine, anywhere.
+Only those two calls. `wait_for_build` carries a build id (and the zero
+timeout); `list_apps` carries nothing. Nothing from your conversation, your
+prompts, your files, the arguments of any tool call or your machine is put
+in them.
+
+They are sent to an MCP server of your session, addressed by name, with the
+sign-in that server already holds:
+
+- `wait_for_build` goes to the server whose deploy call started the build.
+- `list_apps` goes to the first of these that answers with a list of apps:
+  the server named by the `connector` setting, the server a deploy call's
+  build was last seen on, then the servers named `claude.ai Nimbus Land`,
+  `plugin:nimbus-land:nimbus` and `nimbus`.
+
+With this plugin installed as its README says, that server is the Nimbus
+Land connector at `https://nimbusland.ca/mcp`. A different MCP server would
+receive these calls only if you named it in the `connector` setting, if you
+added it under the name `nimbus`, or if its own tool named `deploy_source`,
+`deploy_app`, `rebuild` or `wait_for_build` answered Claude with a result
+shaped like a Nimbus Land build.
 
 **What is kept**
 
-The builds seen, the list of apps and the connector's name, in the session's
-state. Nothing is kept after the session ends.
+In the session's state: up to 50 builds seen (the fields listed under
+`tool.call`, and which call started each), the list of apps with the
+organization's name, and the name of the server that answered. Nothing is
+kept after the session ends, and nothing is written to disk by the module.
 
 ## Mods: settings
 
@@ -148,10 +231,11 @@ Change them in Claude Code with `/plugin configure nimbus-land@nimbus-land`
 
 - **Mods** (`mods`, on by default): turn it off to keep the connector and the
   skill without the card, the follow and `/nimbus`. With it off the module
-  registers nothing and calls nothing.
+  registers nothing and calls nothing. A settings file may also carry it as
+  the word `false`, `off` or `no`.
 - **Connector name** (`connector`): only for a control plane other than
-  nimbusland.ca, the name `/mcp` lists its connector under. Leave empty
-  otherwise.
+  nimbusland.ca, the name `/mcp` lists its connector under. The mods then
+  send their `list_apps` calls to that server first. Leave empty otherwise.
 
 The mods were built against Claude Code 2.1.323. They use an early-access
 part of Claude Code, so a Claude Code update can stop them from loading; the

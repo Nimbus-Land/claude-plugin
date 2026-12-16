@@ -166,7 +166,11 @@ Then pick the first case that fits:
    40 seconds. Call `detect_source` first only when the project keeps data (a
    SQLite file, uploads: the volume and its price), when you are unsure it
    deploys, or when the user wants the price first. Call `wait_for_build` only
-   if the deploy answered that the build is still going. Limit: 1 MiB and 500 files, never
+   if the deploy answered that the build is still going. In Claude Code a
+   longer deploy (or `deploy_app`, `rebuild`) may instead answer that it
+   started a background task: tell the user the deploy has started, do not
+   call `wait_for_build`, and relay the result when it arrives by itself.
+   Stopping that task does not stop the build. Limit: 1 MiB and 500 files, never
    `node_modules`, `.git` or build output. One call is the app's whole
    source: files from an earlier call are not kept. Read the list of files
    received in the answer and check it against what you meant to send.

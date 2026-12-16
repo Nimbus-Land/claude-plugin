@@ -65,6 +65,10 @@ function world(
   on('tool.call', (_, e) => {
     seen.ids.push(e.tool_use_id)
     const answer = answers.tool?.(String(e.tool))
+    // A sentence from the engine itself, not the connector's JSON.
+    if (typeof answer === 'string' && answer.startsWith('MCP tool')) {
+      return { result: [{ type: 'text', text: answer }], text: answer }
+    }
     return typeof answer === 'string' && answer.startsWith('Error')
       ? { result: answer, isError: true }
       : { result: JSON.stringify(answer) }
@@ -210,6 +214,65 @@ test("another server's deploy_source is left alone", async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /Building/ })).toBeUndefined()
   await ui.unmount()
   expect(seen.calls).toEqual([])
+})
+
+// What Claude Code hands the hook when the connector answers a deploy with a
+// task (connector-build-tasks, walk of 2026-12-15): one sentence, the task
+// id in it. The connector's ids start `b1.<build id>.`.
+const TASK_BUILD_ID = '8a5f9ffc-44c2-4bf5-9f53-0bfebeb3b7ac'
+const TASK_SAID =
+  `MCP tool "nimbus-local/deploy_source" started server-side task b1.${TASK_BUILD_ID}.0.TQ42P9.` +
+  'JYaeNvz4lqcIFaXdnK8H-BF_3ht1dt794a8uh38kSEw. It was moved to the background as task ' +
+  "km6blkljb and keeps running on the server; you'll receive a notification with the result " +
+  'when it completes, and you can keep working in the meantime.'
+const taskWorld = (on: On, answers: { mcp: (tool: string) => unknown }): World =>
+  world(on, { ...answers, tool: () => TASK_SAID })
+
+test('a deploy answered with a task draws Building, then Live, with no toast of its own', async ($, on) => {
+  const task = { ...PENDING, id: TASK_BUILD_ID, build_id: TASK_BUILD_ID }
+  let answer: Record<string, unknown> = task
+  const seen = taskWorld(on, { mcp: () => answer })
+  const clock = mock.clock(on)
+  engineRow(on)
+  await $.tool.call({ tool: DEPLOY, name: 'shop' })
+  await clock.advance(0)
+
+  // Read once, at once, and only with the read-only wait.
+  expect(seen.calls).toEqual([{ server: 'nimbus-local', tool: 'wait_for_build' }])
+  expect(seen.status.at(-1)).toBe('building shop')
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...row(seen.ids.at(-1)!, DEPLOY), surface })
+    expect(await ui.find({ type: 'Text', text: /shop · Building/ })).toBeDefined()
+    await ui.unmount()
+  }
+
+  answer = { ...LIVE, id: TASK_BUILD_ID, build_id: TASK_BUILD_ID }
+  await clock.advance(5_000)
+
+  for (const surface of SURFACES) {
+    const ui = await $.ui.mount({ ...row(seen.ids.at(-1)!, DEPLOY), surface })
+    expect(await ui.find({ type: 'Text', text: /shop · Live/ })).toBeDefined()
+    expect(await ui.find({ type: 'Link', text: /shop\.nimbusland\.app/ })).toBeDefined()
+    await ui.unmount()
+  }
+  // Claude Code announces the task's end: the mods add no second notice.
+  expect(seen.toasts).toEqual([])
+  expect(seen.status.at(-1)).toBeUndefined()
+})
+
+test('a task whose build cannot be read draws no card and breaks nothing', async ($, on) => {
+  const seen = taskWorld(on, { mcp: () => 'Error: Build not found.' })
+  mock.clock(on)
+  engineRow(on)
+  const ran = await $.tool.call({ tool: DEPLOY, name: 'shop' })
+
+  expect(ran.isError).not.toBe(true)
+  const ui = await $.ui.mount({ ...row(seen.ids.at(-1)!, DEPLOY), surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /engine row/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /shop ·/ })).toBeUndefined()
+  await ui.unmount()
+  expect(seen.toasts).toEqual([])
 })
 
 test('deploy_app starts a build without an outcome: it is followed too', async ($, on) => {

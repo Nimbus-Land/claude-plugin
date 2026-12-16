@@ -192,6 +192,16 @@ An app Claude deployed from files or an artifact has no repository. Once you hav
 - **A React artifact needs the whole project in the repository.** Nimbus Land built a project around the component; a repository holding only the component will not build the same site. Ask Claude to "turn this into a full Vite project" and commit that.
 - **The repository must be one your organization's GitHub App can reach.** If it isn't, Claude lists the ones that are; an organization admin adds more from **Manage repository access** on the same tab.
 
+## Typing a secret without showing it to Claude
+
+Ask Claude to set a secret (an API key, a password, a token) and it does not need the value. With `enter_secrets` Claude passes only the names, and Claude shows you a link to a Nimbus Land page. You open it, signed in to your own account, type the values and save. They go straight to the app's secrets: they are not sent to Claude, and nobody can read them back afterwards. Claude is told the names were saved, and the app restarts with them.
+
+The link works once, for ten minutes, and only for you: the person who approved the connection, in that organization, with permission to change the app. Anyone else who opens it sees a closed link. If the page is opened while your console is switched to another of your organizations, it offers to switch first.
+
+This needs a client that can show such a link: claude.ai on the web, the Claude apps and Claude Code do. Where the link cannot be shown (an unattended run, an older client, ChatGPT), nothing is created and Claude tells you to set the secret on the app's Resources tab or with the `nimbus` CLI instead. If you paste a secret into the conversation yourself, `set_env` still stores it as a secret, but the value has then been in the conversation.
+
+When you add a volume with `add_volume`, the same kind of client shows you a short form with the volume's size, path and monthly price, and nothing is created unless you agree.
+
 ## The deploy card in a chat
 
 In claude.ai on the web, the Claude desktop app and the Claude apps for iOS and Android, a deploy shows a card under the call: the app's name, then Building, Live or Failed, how long it took, the app's address once it is live, and a link to the build. A failed build shows the reason and the last lines of the build log. A client that draws no cards shows the same answer as text, as before.
@@ -202,6 +212,18 @@ Opening a link from the card may ask you to confirm the address first; the addre
 
 What the card does by itself: it calls one read-only connector tool, `build_status`, as you, through the connection you approved. Claude is not offered that tool. The card loads nothing from any other site, holds no credential, changes nothing and sends nothing to the conversation. Its status reads are not kept in the record of the connector's calls.
 
+## A build that takes longer than the call
+
+A page is usually live within the deploy call. A build that takes longer is handled in one of two ways, depending on where Claude runs.
+
+**In Claude Code.** After about ten seconds the deploy is handed to Claude Code as a background task. Claude tells you the deploy has started and carries on; Claude Code follows the build by itself, shows it in `/tasks` with where it stands ("building", then "the release is starting"), and when the build ends Claude tells you the app is live at its address, or why the build failed, without being asked. You can keep working, or leave and come back to the result. `deploy_source`, `deploy_app` and `rebuild` work this way. This needs Claude Code 2.1.304 or later in a terminal session, and 2.1.331 or later in the VS Code extension and the desktop app.
+
+Stopping the task (in `/tasks`, or by asking Claude) stops Claude Code following the build. It does not stop the build: the app still deploys, and the build's page in the console shows it.
+
+A deploy that has something to tell you straight away is answered in words instead, as before: a volume it created and what it costs, or a note that the app would lose its data. Claude then waits with `wait_for_build`.
+
+**In a chat (claude.ai, Claude Desktop, mobile).** The deploy answers within 45 seconds. If the build is still going, [the deploy card](#the-deploy-card-in-a-chat) keeps following it where the app shows one, and Claude calls `wait_for_build` until it ends.
+
 ## Mods in Claude Code
 
 In Claude Code, the `nimbus-land` plugin also changes what a deploy looks like while it happens. Claude Code calls these changes mods. They are part of the plugin since 0.5.0, with nothing more to install, and appear wherever Claude Code runs with the plugin: the terminal, the desktop app's Code tab, the VS Code extension, and the mobile app attached to such a session. A claude.ai chat that only has the connector does not get them.
@@ -209,7 +231,7 @@ In Claude Code, the `nimbus-land` plugin also changes what a deploy looks like w
 They use the Nimbus Land connector the session is signed in to, whether that is the one the plugin ships or the one from the Claude directory.
 
 - **Deploy card.** Under each deploy, rebuild or wait call, a card shows the app's name, whether it is Building, Live or Failed, how long it took, the app's address as a link once it is live, and a link to the build in the console. A failed build shows the reason and the last lines of the build log.
-- **Build follow.** When a deploy call returns before the build has finished, the mods keep waiting on that build. The status line shows "building" and the app's name, the card updates, and one notice tells you when the app is live or the build failed, even if the conversation has moved on.
+- **Build follow.** When a deploy call returns before the build has finished, the mods keep waiting on that build. The status line shows "building" and the app's name and the card updates, even if the conversation has moved on. You are told once when the app is live or the build failed: by Claude when Claude Code followed the build as a background task (see [A build that takes longer than the call](#a-build-that-takes-longer-than-the-call)), otherwise by a notice from the mods.
 - **Apps pane.** Type `/nimbus` to open a pane beside the chat that lists the organization's apps: name, status, address, and a mark on any app with an open alert incident. It refreshes when you open it, after each deploy, and once a minute while it is open. It opens only when you ask for it.
 
 What the mods do by themselves: they call two read-only connector tools, `wait_for_build` and `list_apps`, as you, through the connector you signed in to. Following a build stops after ten minutes. They make no other network request, read no files, start no programs and keep nothing after the session ends. Anything that changes an app is still done only by Claude, with your approval.

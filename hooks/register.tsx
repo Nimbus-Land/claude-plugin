@@ -18,6 +18,10 @@ const PANE_TITLE = 'Nimbus Land'
 const CONNECTOR_NAMES = ['claude.ai Nimbus Land', 'plugin:nimbus-land:nimbus', 'nimbus']
 const DEPLOY_TOOL =
   /^mcp__(.+)__(deploy_source|deploy_app|rebuild|wait_for_build)$/
+// A deploy that outlasts a short wait is answered with a task Claude Code
+// follows by itself. The hook is then handed one sentence, which names the
+// task; the connector's task ids start `b1.<build id>.`.
+const TASK_BUILD = /started server-side task b1\.([0-9a-f-]{36})\./
 const FOLLOW_MS = 10 * 60_000
 const FOLLOW_GAP_MS = 5_000
 const REFRESH_MS = 60_000
@@ -191,7 +195,12 @@ function showStatus($: Engine, state: Builds): void {
 async function record(
   $: Engine,
   seen: Seen,
-  from: { callId?: string; startedAt?: number; canFollow: boolean },
+  from: {
+    callId?: string
+    startedAt?: number
+    canFollow: boolean
+    isTask?: boolean
+  },
 ): Promise<void> {
   const now = await $.clock.now()
   let toast = ''
@@ -225,7 +234,9 @@ async function record(
               ? 'none'
               : (before?.follow ?? 'none'),
           followUntil: before?.followUntil ?? (shouldFollow ? now + FOLLOW_MS : 0),
-          hasToasted: (before?.hasToasted ?? false) || toast !== '',
+          // Claude Code announces the end of a task itself: one notice.
+          hasToasted:
+            (before?.hasToasted ?? from.isTask === true) || toast !== '',
           startedAt:
             before?.startedAt ?? (from.startedAt || seen.startedAt || now),
           seenAt: now,
@@ -316,6 +327,34 @@ async function followStep($: Engine, id: string): Promise<void> {
     }
   } catch {
     await stopFollowing($, id, 'lost').catch(() => {})
+  }
+}
+
+// The build a deploy call's task is for, or nothing.
+function taskBuildId(ran: { result?: unknown; text?: unknown }): string {
+  const said = text(ran.text) || JSON.stringify(ran.result ?? '')
+
+  return TASK_BUILD.exec(said)?.[1] ?? ''
+}
+
+// A deploy answered with a task says nothing about its build, so the card
+// reads it once, with the connector's read-only `wait_for_build`, and the
+// follow takes over. Claude Code brings Claude the task's result by itself.
+async function adoptTask(
+  $: Engine,
+  name: string,
+  id: string,
+  from: { callId: string; startedAt: number },
+): Promise<void> {
+  try {
+    const answer = await $.mcp.call(name, 'wait_for_build', { id, timeout_seconds: 0 })
+    const seen = answer.isError ? undefined : buildOf(fieldsOf(answer))
+    if (!seen || seen.id !== id) return
+
+    await update($, server, () => name)
+    await record($, seen, { ...from, canFollow: true, isTask: true })
+  } catch {
+    // No card for this deploy; the task's result still reaches Claude.
   }
 }
 
@@ -567,14 +606,19 @@ export const register: Register = (on, options) => {
           startedAt: isStart ? startedAt : 0,
           canFollow: isStart,
         })
+      } else if (ran.deny === undefined && ran.isError !== true) {
+        const id = taskBuildId(ran)
+        // Not awaited: the task's sentence goes back to Claude at once.
+        if (id) void adoptTask($, name, id, { callId: e.tool_use_id, startedAt })
       }
     } catch {
       // The call's result goes back to Claude whatever became of the card.
     }
 
+    // Not a guard: it never denies, and the engine skips a hook that fails,
+    // so the call goes on as Claude made it.
     return ran
-    // Not a guard: when this hook fails, the call goes on as Claude made it.
-  }).catch(($, e, next) => next(e))
+  })
 
   on('ui.render', { component: 'ToolUse', props: { tool: DEPLOY_TOOL } }, async ($, e, next) => {
     const row = await next(e)
